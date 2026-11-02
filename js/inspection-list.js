@@ -29,8 +29,21 @@
 // STATE
 // ======================================================
 
+// ======================================================
+// STATE
+// ======================================================
+
 let inspectionListRecords = [];
 
+// ======================================================
+// PAGINATION STATE
+// ======================================================
+
+const INSPECTION_LIST_PAGE_SIZE = 20;
+
+let inspectionListCurrentPage = 1;
+
+let inspectionListDisplayedRecords = null;
 
 // ======================================================
 // CURRENT USER / PERMISSION
@@ -642,7 +655,7 @@ async function loadInspectionListRecords() {
 
 // ======================================================
 // RENDER INSPECTION LIST
-// TABLE VERSION
+// TABLE VERSION + PAGINATION
 // ======================================================
 
 function renderInspectionList(
@@ -678,6 +691,10 @@ function renderInspectionList(
             : [];
 
 
+    inspectionListDisplayedRecords =
+        items;
+
+
     if (count) {
 
         count.textContent =
@@ -690,9 +707,9 @@ function renderInspectionList(
     // EMPTY
     // ----------------------------------------
 
-    if (
-        items.length === 0
-    ) {
+    if (items.length === 0) {
+
+        inspectionListCurrentPage = 1;
 
         list.innerHTML = `
 
@@ -769,11 +786,49 @@ function renderInspectionList(
 
 
     // ----------------------------------------
-    // TABLE
+    // PAGINATION
+    // ----------------------------------------
+
+    const totalPages =
+        Math.max(
+            1,
+            Math.ceil(
+                sortedRecords.length /
+                INSPECTION_LIST_PAGE_SIZE
+            )
+        );
+
+
+    inspectionListCurrentPage =
+        Math.min(
+            Math.max(
+                1,
+                inspectionListCurrentPage
+            ),
+            totalPages
+        );
+
+
+    const startIndex =
+        (
+            inspectionListCurrentPage - 1
+        ) *
+        INSPECTION_LIST_PAGE_SIZE;
+
+
+    const pageRecords =
+        sortedRecords.slice(
+            startIndex,
+            startIndex + INSPECTION_LIST_PAGE_SIZE
+        );
+
+
+    // ----------------------------------------
+    // TABLE ROWS
     // ----------------------------------------
 
     const rows =
-        sortedRecords.map(
+        pageRecords.map(
             function (record, index) {
 
                 const recordId =
@@ -882,49 +937,39 @@ function renderInspectionList(
                     <tr>
 
                         <td class="inspection-table-number">
-                            ${index + 1}
+                            ${startIndex + index + 1}
                         </td>
 
 
                         <td>
 
                             <strong>
-                                ${escapeHTML(
-                                    date
-                                )}
+                                ${escapeHTML(date)}
                             </strong>
 
                             <div class="inspection-table-time">
-                                ${escapeHTML(
-                                    time
-                                )}
+                                ${escapeHTML(time)}
                             </div>
 
                         </td>
 
 
                         <td>
-                            ${escapeHTML(
-                                zone
-                            )}
+                            ${escapeHTML(zone)}
                         </td>
 
 
                         <td>
 
                             <strong>
-                                ${escapeHTML(
-                                    location
-                                )}
+                                ${escapeHTML(location)}
                             </strong>
 
                         </td>
 
 
                         <td>
-                            ${escapeHTML(
-                                inspector
-                            )}
+                            ${escapeHTML(inspector)}
                         </td>
 
 
@@ -973,6 +1018,121 @@ function renderInspectionList(
             }
         ).join("");
 
+
+    // ----------------------------------------
+    // PAGE NAVIGATION
+    // ----------------------------------------
+
+    let pagination = "";
+
+
+    if (totalPages > 1) {
+
+        const pageButtons =
+            Array.from(
+                { length: totalPages },
+                function (_, index) {
+
+                    const page =
+                        index + 1;
+
+
+                    const isActive =
+                        page === inspectionListCurrentPage;
+
+
+                    return `
+
+                        <button
+                            type="button"
+                            class="inspection-pagination-button"
+                            data-list-page="${page}"
+                            aria-current="${isActive ? "page" : "false"}"
+                            ${isActive ? "disabled" : ""}
+                            style="
+                                min-width: 36px;
+                                height: 36px;
+                                padding: 0 10px;
+                                border: 1px solid ${isActive ? "#2563eb" : "#d1d5db"};
+                                border-radius: 6px;
+                                background: ${isActive ? "#2563eb" : "#ffffff"};
+                                color: ${isActive ? "#ffffff" : "#374151"};
+                                cursor: ${isActive ? "default" : "pointer"};
+                            "
+                        >
+                            ${page}
+                        </button>
+
+                    `;
+
+                }
+            ).join("");
+
+
+        pagination = `
+
+            <div
+                class="inspection-list-pagination"
+                style="
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex-wrap: wrap;
+                    gap: 6px;
+                    padding: 16px 8px;
+                "
+            >
+
+                <button
+                    type="button"
+                    class="inspection-pagination-button"
+                    data-list-page="${inspectionListCurrentPage - 1}"
+                    ${inspectionListCurrentPage === 1 ? "disabled" : ""}
+                    style="
+                        min-height: 36px;
+                        padding: 0 12px;
+                        border: 1px solid #d1d5db;
+                        border-radius: 6px;
+                        background: #ffffff;
+                        color: #374151;
+                        cursor: pointer;
+                    "
+                >
+                    ก่อนหน้า
+                </button>
+
+
+                ${pageButtons}
+
+
+                <button
+                    type="button"
+                    class="inspection-pagination-button"
+                    data-list-page="${inspectionListCurrentPage + 1}"
+                    ${inspectionListCurrentPage === totalPages ? "disabled" : ""}
+                    style="
+                        min-height: 36px;
+                        padding: 0 12px;
+                        border: 1px solid #d1d5db;
+                        border-radius: 6px;
+                        background: #ffffff;
+                        color: #374151;
+                        cursor: pointer;
+                    "
+                >
+                    ถัดไป
+                </button>
+
+            </div>
+
+        `;
+
+    }
+
+
+    // ----------------------------------------
+    // RENDER TABLE
+    // ----------------------------------------
 
     list.innerHTML = `
 
@@ -1027,13 +1187,15 @@ function renderInspectionList(
 
         </div>
 
+
+        ${pagination}
+
     `;
 
 
     setupInspectionListActions();
 
 }
-
 
 
 // ======================================================
@@ -1067,6 +1229,52 @@ function setupInspectionListActions() {
     list.addEventListener(
         "click",
         function (event) {
+
+            // ==================================================
+            // PAGINATION
+            // ==================================================
+
+            const pageButton =
+                event.target.closest(
+                    "button[data-list-page]"
+                );
+
+
+            if (pageButton) {
+
+                if (pageButton.disabled) {
+
+                    return;
+
+                }
+
+                const requestedPage =
+                    Number(pageButton.dataset.listPage);
+
+
+                if (
+                    Number.isInteger(requestedPage) &&
+                    requestedPage >= 1
+                ) {
+
+                    inspectionListCurrentPage =
+                        requestedPage;
+
+                    renderInspectionList(
+                        inspectionListDisplayedRecords ||
+                        inspectionListRecords
+                    );
+
+                }
+
+                return;
+
+            }
+
+
+            // ==================================================
+            // ORIGINAL ACTIONS
+            // ==================================================
 
             const button =
                 event.target.closest(
@@ -1620,6 +1828,7 @@ function filterInspectionRecords() {
         typeof applyInspectionRecordsFilter !==
         "function"
     ) {
+
         console.error(
             "ไม่พบ applyInspectionRecordsFilter() " +
             "กรุณาตรวจสอบการโหลด inspection-list-search.js"
@@ -1630,11 +1839,17 @@ function filterInspectionRecords() {
         );
 
         return;
+
     }
 
-    applyInspectionRecordsFilter();
-}
 
+    // เมื่อค้นหาใหม่ ให้เริ่มจากหน้าแรก
+    inspectionListCurrentPage = 1;
+
+
+    applyInspectionRecordsFilter();
+
+}
 
 /**
  * ======================================================
@@ -1649,6 +1864,7 @@ function clearInspectionRecordsFilter() {
         typeof resetInspectionRecordsFilter !==
         "function"
     ) {
+
         console.error(
             "ไม่พบ resetInspectionRecordsFilter() " +
             "กรุณาตรวจสอบการโหลด inspection-list-search.js"
@@ -1659,11 +1875,17 @@ function clearInspectionRecordsFilter() {
         );
 
         return;
+
     }
 
-    resetInspectionRecordsFilter();
-}
 
+    // เมื่อล้างตัวกรอง ให้เริ่มจากหน้าแรก
+    inspectionListCurrentPage = 1;
+
+
+    resetInspectionRecordsFilter();
+
+}
 
 
 // ======================================================
