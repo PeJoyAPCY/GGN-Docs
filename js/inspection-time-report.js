@@ -1,6 +1,6 @@
 // ======================================================
 // GGN DOCS - INSPECTION TIME REPORT
-// VERSION: 1.0.0
+// VERSION: 1.0.1
 // Frontend module. Requires postGGNAPI(), API_URL helpers,
 // getCurrentGGNUserEmail(), and isGGNAdmin() from existing app.
 // ======================================================
@@ -27,18 +27,39 @@ const InspectionTimeReport = (function () {
         });
     }
 
-    // Deterministic color for a displayed inspector name.
-    // The current Inspections schema stores inspectorName, not inspector user ID.
-    function inspectorColor(name) {
-        const palette = [
-            "#2563eb", "#0f766e", "#7c3aed", "#c2410c", "#be123c",
-            "#0369a1", "#4d7c0f", "#a21caf", "#b45309", "#475569",
-            "#0e7490", "#6d28d9"
-        ];
+    // Deterministic inspector colors by zone and inspector name.
+    // The same inspector keeps the same color across different months.
+    function inspectorColor(name, zone) {
+        const zoneName = String(zone || "")
+            .toLowerCase()
+            .replace(/\s+/g, "");
+
+        let palette;
+
+        if (zoneName.includes("ลำพูน") || zoneName.includes("lamphun")) {
+            palette = ["#16A34A", "#F97316"]; // Green - Orange
+        } else if (
+            zoneName.includes("เขต1") ||
+            zoneName.includes("zone1")
+        ) {
+            palette = ["#DC2626", "#EAB308"]; // Red - Yellow
+        } else if (
+            zoneName.includes("เขต2") ||
+            zoneName.includes("zone2")
+        ) {
+            palette = ["#0284C7", "#EC4899"]; // Blue - Pink
+        } else {
+            palette = ["#64748B", "#475569"]; // Other zones
+        }
+
         let hash = 0;
-        const value = String(name || "");
-        for (let i = 0; i < value.length; i++) hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
-        return palette[Math.abs(hash) % palette.length];
+        const value = String(name || "").trim().toLowerCase();
+
+        for (let i = 0; i < value.length; i++) {
+            hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
+        }
+
+        return palette[(hash >>> 0) % palette.length];
     }
 
     function getPage() {
@@ -217,17 +238,24 @@ const InspectionTimeReport = (function () {
         }
 
         const eventMap = new Map();
-        const inspectorNames = new Set();
         events.forEach(function (event) {
             const key = event.pointId + "|" + event.day;
             if (!eventMap.has(key)) eventMap.set(key, []);
             eventMap.get(key).push(event);
-            inspectorNames.add(event.inspectorName || "ไม่ระบุชื่อ");
         });
 
         let html = "";
         zoneNames.forEach(function (zone) {
             const zonePoints = points.filter(function (point) { return point.zone === zone; });
+            const zonePointIds = new Set(zonePoints.map(function (point) {
+                return point.pointId;
+            }));
+            const zoneInspectorNames = new Set(
+                events
+                    .filter(function (event) { return zonePointIds.has(event.pointId); })
+                    .map(function (event) { return event.inspectorName || "ไม่ระบุชื่อ"; })
+            );
+
             html += '<section class="itr-zone"><div class="itr-zone-title">' + escapeHtml(zone) + '</div><div class="itr-table-wrap"><table><thead><tr><th class="itr-point-col">จุดตรวจ</th>';
             for (let day = 1; day <= data.daysInMonth; day++) html += "<th>" + day + "</th>";
             html += "</tr></thead><tbody>";
@@ -240,7 +268,7 @@ const InspectionTimeReport = (function () {
                     if (cellEvents.length) {
                         html += '<button type="button" class="itr-cell-btn" data-point="' + escapeHtml(point.pointId) + '" data-day="' + day + '" aria-label="ดูรายละเอียด ' + escapeHtml(point.locationName) + ' วันที่ ' + day + '">';
                         cellEvents.forEach(function (event) {
-                            const color = inspectorColor(event.inspectorName);
+                            const color = inspectorColor(event.inspectorName, zone);
                             html += '<span class="itr-time" style="color:' + color + '" title="' + escapeHtml(event.inspectorName) + '">' + escapeHtml(event.time || "ไม่ระบุเวลา") + '</span>';
                         });
                         html += '</button>';
@@ -253,10 +281,10 @@ const InspectionTimeReport = (function () {
             });
             html += '</tbody></table></div>';
 
-            if (inspectorNames.size) {
+            if (zoneInspectorNames.size) {
                 html += '<div class="itr-legend">';
-                Array.from(inspectorNames).sort(function (a, b) { return a.localeCompare(b, "th"); }).forEach(function (name) {
-                    html += '<span class="itr-legend-item"><i class="itr-dot" style="background:' + inspectorColor(name) + '"></i>' + escapeHtml(name) + '</span>';
+                Array.from(zoneInspectorNames).sort(function (a, b) { return a.localeCompare(b, "th"); }).forEach(function (name) {
+                    html += '<span class="itr-legend-item"><i class="itr-dot" style="background:' + inspectorColor(name, zone) + '"></i>' + escapeHtml(name) + '</span>';
                 });
                 html += '</div>';
             }
@@ -279,7 +307,7 @@ const InspectionTimeReport = (function () {
         let body = "";
         if (!events.length) body = '<p>ไม่พบรายการตรวจในวันที่เลือก</p>';
         events.forEach(function (event) {
-            body += '<div class="itr-event"><span class="itr-dot" style="background:' + inspectorColor(event.inspectorName) + '"></span><span class="itr-event-time">' + escapeHtml(event.time || "—") + '</span><span class="itr-event-name">' + escapeHtml(event.inspectorName) + '</span><span style="font-size:11px;color:#64748b">' + escapeHtml(event.recordId) + '</span></div>';
+            body += '<div class="itr-event"><span class="itr-dot" style="background:' + inspectorColor(event.inspectorName, point ? point.zone : "") + '"></span><span class="itr-event-time">' + escapeHtml(event.time || "—") + '</span><span class="itr-event-name">' + escapeHtml(event.inspectorName) + '</span><span style="font-size:11px;color:#64748b">' + escapeHtml(event.recordId) + '</span></div>';
         });
         backdrop.innerHTML = '<div id="itr-detail-modal" role="dialog" aria-modal="true"><div class="itr-modal-head"><div><strong>รายละเอียดการตรวจ</strong><div style="font-size:12px;color:#64748b;margin-top:3px">' + escapeHtml(point ? point.locationName : pointId) + ' · ' + dateLabel + '</div></div><button type="button" class="itr-close" aria-label="ปิด">ปิด</button></div><div class="itr-modal-body">' + body + '</div></div>';
         document.body.appendChild(backdrop);
