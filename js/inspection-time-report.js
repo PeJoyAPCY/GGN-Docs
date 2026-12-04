@@ -283,9 +283,15 @@ const InspectionTimeReport = (function () {
 
             if (zoneInspectorNames.size) {
                 html += '<div class="itr-legend">';
-                Array.from(zoneInspectorNames).sort(function (a, b) { return a.localeCompare(b, "th"); }).forEach(function (name) {
-                    html += '<span class="itr-legend-item"><i class="itr-dot" style="background:' + inspectorColor(name, zone) + '"></i>' + escapeHtml(name) + '</span>';
-                });
+                Array.from(zoneInspectorNames)
+                    .sort(function (a, b) { return a.localeCompare(b, "th"); })
+                    .forEach(function (name, index) {
+                        const color = zoneName.includes("ลำพูน") || zoneName.includes("lamphun")
+                            ? (index % 2 === 0 ? "#16A34A" : "#F97316")
+                            : inspectorColor(name, zone);
+
+                        html += '<span class="itr-legend-item"><i class="itr-dot" style="background:' + color + '"></i>' + escapeHtml(name) + '</span>';
+                    });
                 html += '</div>';
             }
             html += '</section>';
