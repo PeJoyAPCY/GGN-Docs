@@ -72,22 +72,25 @@ function isGGNAdmin() {
 
 function applyRoleBasedISOMenu() {
 
+    const isAdmin = isGGNAdmin();
+
+    // เมนูรายงานเวลาการตรวจ: Admin เท่านั้น
+    const inspectionTimeReportButton =
+        document.getElementById("inspection-time-report-nav");
+
+    if (inspectionTimeReportButton) {
+        inspectionTimeReportButton.style.display = isAdmin ? "" : "none";
+        inspectionTimeReportButton.setAttribute("aria-hidden", String(!isAdmin));
+    }
+
     const fmop11Button =
         document.getElementById(
             "open-fmop11-generator"
         );
 
     if (!fmop11Button) {
-
-        console.warn(
-            "ไม่พบปุ่ม #open-fmop11-generator"
-        );
-
         return;
-
     }
-
-    const isAdmin = isGGNAdmin();
 
     // Admin เห็นปุ่ม / User ไม่เห็นปุ่ม
     fmop11Button.style.display =
@@ -174,6 +177,24 @@ function showPage(page) {
         showPage("inspections");
 
         return;
+
+    }
+
+    // ----------------------------------------
+    // INSPECTION TIME REPORT - ADMIN ONLY
+    // ----------------------------------------
+
+    if (page === "inspection-time-report") {
+
+        if (!isGGNAdmin()) {
+            console.warn("ปฏิเสธการเปิดรายงานเวลาการตรวจ: ไม่มีสิทธิ์ Admin");
+            showPage("inspections");
+            return;
+        }
+
+        if (typeof initializeInspectionTimeReportPage === "function") {
+            initializeInspectionTimeReportPage();
+        }
 
     }
 
