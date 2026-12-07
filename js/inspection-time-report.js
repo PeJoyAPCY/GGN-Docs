@@ -286,7 +286,10 @@ const InspectionTimeReport = (function () {
                 Array.from(zoneInspectorNames)
                     .sort(function (a, b) { return a.localeCompare(b, "th"); })
                     .forEach(function (name, index) {
-                        const color = zoneName.includes("ลำพูน") || zoneName.includes("lamphun")
+                        const isLamphun = String(zone).toLowerCase().includes("ลำพูน") ||
+                                        String(zone).toLowerCase().includes("lamphun");
+
+                        const color = isLamphun
                             ? (index % 2 === 0 ? "#16A34A" : "#F97316")
                             : inspectorColor(name, zone);
 
