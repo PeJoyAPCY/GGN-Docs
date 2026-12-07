@@ -1,6 +1,6 @@
 // ======================================================
 // GGN DOCS - INSPECTION TIME REPORT
-// VERSION: 1.0.2
+// VERSION: 1.1.0
 // Frontend module. Requires postGGNAPI(), API_URL helpers,
 // getCurrentGGNUserEmail(), and isGGNAdmin() from existing app.
 // ======================================================
@@ -27,51 +27,25 @@ const InspectionTimeReport = (function () {
         });
     }
 
-    // กำหนดสีผู้ตรวจตามเขตและชื่อผู้ตรวจ
-    // ชื่อเดิมจะได้สีเดิมเสมอ แม้เปลี่ยนเดือน
+    // Read the persistent color assignment returned by Backend.
+    // The key format must match inspectionTimeReportGetInspectorColors_().
     function inspectorColor(name, zone) {
-        const zoneName = String(zone || "")
+        const normalizedZone = String(zone || "")
+            .trim()
             .toLowerCase()
             .replace(/\s+/g, "");
 
-        let palette;
-
-        if (zoneName.includes("ลำพูน") || zoneName.includes("lamphun")) {
-            palette = ["#16A34A", "#F97316"]; // Green - Orange
-        } else if (
-            zoneName.includes("เขต1") ||
-            zoneName.includes("zone1")
-        ) {
-            palette = ["#DC2626", "#EAB308"]; // Red - Yellow
-        } else if (
-            zoneName.includes("เขต2") ||
-            zoneName.includes("zone2")
-        ) {
-            palette = ["#0284C7", "#EC4899"]; // Blue - Pink
-        } else {
-            palette = ["#64748B", "#475569"]; // Other zones
-        }
-
-        // FNV-1a hash followed by an avalanche mix
-        const value = String(name || "ไม่ระบุชื่อ")
+        const normalizedName = String(name || "ไม่ระบุชื่อ")
             .trim()
             .toLowerCase()
             .replace(/\s+/g, " ");
 
-        let hash = 0x811c9dc5;
+        const key = normalizedZone + "|" + normalizedName;
+        const colors = state.data && state.data.inspectorColors
+            ? state.data.inspectorColors
+            : {};
 
-        for (let i = 0; i < value.length; i++) {
-            hash ^= value.charCodeAt(i);
-            hash = Math.imul(hash, 0x01000193);
-        }
-
-        hash ^= hash >>> 16;
-        hash = Math.imul(hash, 0x7feb352d);
-        hash ^= hash >>> 15;
-        hash = Math.imul(hash, 0x846ca68b);
-        hash ^= hash >>> 16;
-
-        return palette[(hash >>> 0) & 1];
+        return colors[key] || "#64748B";
     }
 
     function getPage() {
@@ -173,46 +147,36 @@ const InspectionTimeReport = (function () {
             `;
 
             const monthSelect = page.querySelector("#itr-month");
-
             MONTHS.forEach(function (name, index) {
                 const option = document.createElement("option");
                 option.value = String(index + 1);
                 option.textContent = name;
                 monthSelect.appendChild(option);
             });
-
             monthSelect.value = String(state.month);
 
             const yearSelect = page.querySelector("#itr-year");
             const currentYear = new Date().getFullYear();
-
             for (let y = currentYear - 5; y <= currentYear + 1; y++) {
                 const option = document.createElement("option");
                 option.value = String(y);
                 option.textContent = String(y + 543);
                 yearSelect.appendChild(option);
             }
-
             yearSelect.value = String(state.year);
 
             page.querySelector("#itr-load-button").addEventListener("click", load);
-
             page.querySelector("#itr-month").addEventListener("change", function (e) {
                 state.month = Number(e.target.value);
             });
-
             page.querySelector("#itr-year").addEventListener("change", function (e) {
                 state.year = Number(e.target.value);
             });
-
             page.querySelector("#itr-zone").addEventListener("change", function (e) {
                 state.zone = e.target.value;
             });
-
             page.querySelector("#itr-back-button").addEventListener("click", function () {
-                if (typeof showPage === "function") {
-                    showPage("inspections");
-                }
+                if (typeof showPage === "function") showPage("inspections");
             });
         }
 
@@ -222,7 +186,6 @@ const InspectionTimeReport = (function () {
     function setStatus(message, isError) {
         const el = document.getElementById("itr-report-status");
         if (!el) return;
-
         el.textContent = message || "";
         el.style.color = isError ? "#b91c1c" : "#475569";
     }
@@ -256,42 +219,25 @@ const InspectionTimeReport = (function () {
             });
 
             if (!result || !result.success) {
-                throw new Error(
-                    result && result.message
-                        ? result.message
-                        : "ไม่สามารถโหลดรายงานได้"
-                );
+                throw new Error(result && result.message ? result.message : "ไม่สามารถโหลดรายงานได้");
             }
 
             state.data = result;
-
             updateZoneOptions(result.zones || []);
             render(result);
 
             setStatus(
-                "ข้อมูลเดือน " +
-                MONTHS[state.month - 1] +
-                " " +
-                (state.year + 543) +
-                " · " +
-                (result.inspections || []).length +
-                " รายการตรวจ",
+                "ข้อมูลเดือน " + MONTHS[state.month - 1] + " " + (state.year + 543) +
+                " · " + (result.inspections || []).length + " รายการตรวจ",
                 false
             );
-
         } catch (error) {
             console.error("Inspection Time Report:", error);
-
-            setStatus(
-                error.message || "เกิดข้อผิดพลาดในการโหลดรายงาน",
-                true
-            );
-
-            document.getElementById("itr-report-root").innerHTML = "";
-
+            setStatus(error.message || "เกิดข้อผิดพลาดในการโหลดรายงาน", true);
+            const root = document.getElementById("itr-report-root");
+            if (root) root.innerHTML = "";
         } finally {
             state.loading = false;
-
             const button = document.getElementById("itr-load-button");
             if (button) button.disabled = false;
         }
@@ -302,16 +248,13 @@ const InspectionTimeReport = (function () {
         if (!select) return;
 
         const selected = state.zone;
-
         select.innerHTML = '<option value="">ทุกเขต</option>';
-
         zones.forEach(function (zone) {
             const option = document.createElement("option");
             option.value = zone;
             option.textContent = zone;
             select.appendChild(option);
         });
-
         select.value = selected;
     }
 
@@ -328,16 +271,10 @@ const InspectionTimeReport = (function () {
             return;
         }
 
-        // จัดกลุ่มรายการตรวจตามจุดตรวจและวันที่
         const eventMap = new Map();
-
         events.forEach(function (event) {
             const key = event.pointId + "|" + event.day;
-
-            if (!eventMap.has(key)) {
-                eventMap.set(key, []);
-            }
-
+            if (!eventMap.has(key)) eventMap.set(key, []);
             eventMap.get(key).push(event);
         });
 
@@ -347,45 +284,32 @@ const InspectionTimeReport = (function () {
             const zonePoints = points.filter(function (point) {
                 return point.zone === zone;
             });
-
-            const zonePointIds = new Set(
-                zonePoints.map(function (point) {
-                    return point.pointId;
+            const zonePointIds = new Set(zonePoints.map(function (point) {
+                return point.pointId;
+            }));
+            const zoneInspectorNames = new Set(
+                events.filter(function (event) {
+                    return zonePointIds.has(event.pointId);
+                }).map(function (event) {
+                    return event.inspectorName || "ไม่ระบุชื่อ";
                 })
             );
 
-            // รายชื่อผู้ตรวจเฉพาะเขตนี้
-            const zoneInspectorNames = new Set(
-                events
-                    .filter(function (event) {
-                        return zonePointIds.has(event.pointId);
-                    })
-                    .map(function (event) {
-                        return event.inspectorName || "ไม่ระบุชื่อ";
-                    })
-            );
-
-            // ส่วนหัวตาราง
             html += '<section class="itr-zone">';
             html += '<div class="itr-zone-title">' + escapeHtml(zone) + '</div>';
             html += '<div class="itr-table-wrap">';
-            html += '<table><thead><tr>';
-            html += '<th class="itr-point-col">จุดตรวจ</th>';
+            html += '<table><thead><tr><th class="itr-point-col">จุดตรวจ</th>';
 
             for (let day = 1; day <= data.daysInMonth; day++) {
                 html += "<th>" + day + "</th>";
             }
-
             html += "</tr></thead><tbody>";
 
-            // แสดงข้อมูลแต่ละจุดตรวจ
             zonePoints.forEach(function (point) {
-                html += '<tr>';
-                html += '<th class="itr-point-col">' + escapeHtml(point.locationName) + '</th>';
+                html += '<tr><th class="itr-point-col">' + escapeHtml(point.locationName) + '</th>';
 
                 for (let day = 1; day <= data.daysInMonth; day++) {
                     const cellEvents = eventMap.get(point.pointId + "|" + day) || [];
-
                     html += '<td class="itr-cell">';
 
                     if (cellEvents.length) {
@@ -397,60 +321,40 @@ const InspectionTimeReport = (function () {
                         cellEvents.forEach(function (event) {
                             const inspectorName = event.inspectorName || "ไม่ระบุชื่อ";
                             const color = inspectorColor(inspectorName, zone);
-
                             html += '<span class="itr-time" style="color:' + color + '"';
                             html += ' title="' + escapeHtml(inspectorName) + '">';
-                            html += escapeHtml(event.time || "ไม่ระบุเวลา");
-                            html += '</span>';
+                            html += escapeHtml(event.time || "ไม่ระบุเวลา") + '</span>';
                         });
-
                         html += '</button>';
-
                     } else {
                         html += '<span class="itr-empty">—</span>';
                     }
-
                     html += '</td>';
                 }
-
                 html += '</tr>';
             });
 
             html += '</tbody></table></div>';
 
-            // Legend ใช้สีเดียวกับเวลาที่แสดงในตาราง
             if (zoneInspectorNames.size) {
                 html += '<div class="itr-legend">';
-
-                Array.from(zoneInspectorNames)
-                    .sort(function (a, b) {
-                        return a.localeCompare(b, "th");
-                    })
-                    .forEach(function (name) {
-                        const color = inspectorColor(name, zone);
-
-                        html += '<span class="itr-legend-item">';
-                        html += '<i class="itr-dot" style="background:' + color + '"></i>';
-                        html += escapeHtml(name);
-                        html += '</span>';
-                    });
-
+                Array.from(zoneInspectorNames).sort(function (a, b) {
+                    return a.localeCompare(b, "th");
+                }).forEach(function (name) {
+                    const color = inspectorColor(name, zone);
+                    html += '<span class="itr-legend-item">';
+                    html += '<i class="itr-dot" style="background:' + color + '"></i>';
+                    html += escapeHtml(name) + '</span>';
+                });
                 html += '</div>';
             }
-
             html += '</section>';
         });
 
         root.innerHTML = html;
-
-        // เปิดรายละเอียดเมื่อคลิกวันที่ตรวจ
         root.querySelectorAll(".itr-cell-btn").forEach(function (button) {
             button.addEventListener("click", function () {
-                openDetails(
-                    button.dataset.point,
-                    Number(button.dataset.day),
-                    data
-                );
+                openDetails(button.dataset.point, Number(button.dataset.day), data);
             });
         });
     }
@@ -459,7 +363,6 @@ const InspectionTimeReport = (function () {
         const point = (data.points || []).find(function (item) {
             return item.pointId === pointId;
         });
-
         const events = (data.inspections || []).filter(function (event) {
             return event.pointId === pointId && Number(event.day) === day;
         });
@@ -467,26 +370,15 @@ const InspectionTimeReport = (function () {
         const backdrop = document.createElement("div");
         backdrop.id = "itr-detail-backdrop";
 
-        const dateLabel =
-            String(day).padStart(2, "0") +
-            "/" +
-            String(data.month).padStart(2, "0") +
-            "/" +
-            (data.year + 543);
+        const dateLabel = String(day).padStart(2, "0") + "/" +
+            String(data.month).padStart(2, "0") + "/" + (data.year + 543);
 
         let body = "";
-
-        if (!events.length) {
-            body = '<p>ไม่พบรายการตรวจในวันที่เลือก</p>';
-        }
+        if (!events.length) body = '<p>ไม่พบรายการตรวจในวันที่เลือก</p>';
 
         events.forEach(function (event) {
             const inspectorName = event.inspectorName || "ไม่ระบุชื่อ";
-            const color = inspectorColor(
-                inspectorName,
-                point ? point.zone : ""
-            );
-
+            const color = inspectorColor(inspectorName, point ? point.zone : "");
             body += '<div class="itr-event">';
             body += '<span class="itr-dot" style="background:' + color + '"></span>';
             body += '<span class="itr-event-time">' + escapeHtml(event.time || "—") + '</span>';
@@ -497,38 +389,28 @@ const InspectionTimeReport = (function () {
 
         backdrop.innerHTML =
             '<div id="itr-detail-modal" role="dialog" aria-modal="true">' +
-                '<div class="itr-modal-head">' +
-                    '<div>' +
-                        '<strong>รายละเอียดการตรวจ</strong>' +
-                        '<div style="font-size:12px;color:#64748b;margin-top:3px">' +
-                            escapeHtml(point ? point.locationName : pointId) +
-                            ' · ' +
-                            dateLabel +
-                        '</div>' +
-                    '</div>' +
-                    '<button type="button" class="itr-close" aria-label="ปิด">ปิด</button>' +
-                '</div>' +
+                '<div class="itr-modal-head"><div><strong>รายละเอียดการตรวจ</strong>' +
+                    '<div style="font-size:12px;color:#64748b;margin-top:3px">' +
+                        escapeHtml(point ? point.locationName : pointId) + ' · ' + dateLabel +
+                    '</div></div><button type="button" class="itr-close" aria-label="ปิด">ปิด</button></div>' +
                 '<div class="itr-modal-body">' + body + '</div>' +
             '</div>';
 
         document.body.appendChild(backdrop);
-
         backdrop.querySelector(".itr-close").addEventListener("click", function () {
             backdrop.remove();
         });
-
         backdrop.addEventListener("click", function (event) {
-            if (event.target === backdrop) {
-                backdrop.remove();
-            }
+            if (event.target === backdrop) backdrop.remove();
         });
 
-        document.addEventListener("keydown", function onKey(event) {
+        function onKey(event) {
             if (event.key === "Escape") {
                 backdrop.remove();
                 document.removeEventListener("keydown", onKey);
             }
-        });
+        }
+        document.addEventListener("keydown", onKey);
     }
 
     function initialize() {
@@ -538,15 +420,12 @@ const InspectionTimeReport = (function () {
         ensurePageMarkup();
 
         const page = getPage();
-
         if (page) {
             const month = page.querySelector("#itr-month");
             const year = page.querySelector("#itr-year");
-
             if (month) month.value = String(state.month);
             if (year) year.value = String(state.year);
         }
-
         load();
     }
 
