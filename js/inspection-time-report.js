@@ -1,6 +1,6 @@
 // ======================================================
 // GGN DOCS - INSPECTION TIME REPORT
-// VERSION: 1.1.0
+// VERSION: 1.2.0
 // Frontend module. Requires postGGNAPI(), API_URL helpers,
 // getCurrentGGNUserEmail(), and isGGNAdmin() from existing app.
 // ======================================================
@@ -168,12 +168,15 @@ const InspectionTimeReport = (function () {
             page.querySelector("#itr-load-button").addEventListener("click", load);
             page.querySelector("#itr-month").addEventListener("change", function (e) {
                 state.month = Number(e.target.value);
+                resetReportForFilterChange();
             });
             page.querySelector("#itr-year").addEventListener("change", function (e) {
                 state.year = Number(e.target.value);
+                resetReportForFilterChange();
             });
             page.querySelector("#itr-zone").addEventListener("change", function (e) {
                 state.zone = e.target.value;
+                resetReportForFilterChange();
             });
             page.querySelector("#itr-back-button").addEventListener("click", function () {
                 if (typeof showPage === "function") showPage("inspections");
@@ -188,6 +191,48 @@ const InspectionTimeReport = (function () {
         if (!el) return;
         el.textContent = message || "";
         el.style.color = isError ? "#b91c1c" : "#475569";
+    }
+
+    function resetReportForFilterChange() {
+        state.data = null;
+        const root = document.getElementById("itr-report-root");
+        if (root) root.innerHTML = "";
+        setStatus("ยังไม่ได้แสดงรายงาน กรุณาเลือกเงื่อนไขแล้วกดแสดงรายงาน", false);
+    }
+
+    async function loadFilters() {
+        if (typeof isGGNAdmin === "function" && !isGGNAdmin()) {
+            setStatus("เมนูนี้อนุญาตเฉพาะ Admin", true);
+            return;
+        }
+
+        const page = ensurePageMarkup();
+        if (!page) return;
+
+        setStatus("กำลังโหลดตัวกรอง...", false);
+        const button = page.querySelector("#itr-load-button");
+        if (button) button.disabled = true;
+
+        try {
+            const result = await postGGNAPI({
+                action: "getInspectionTimeReportFilters",
+                email: typeof getCurrentGGNUserEmail === "function"
+                    ? getCurrentGGNUserEmail()
+                    : ""
+            });
+
+            if (!result || !result.success) {
+                throw new Error(result && result.message ? result.message : "ไม่สามารถโหลดตัวกรองได้");
+            }
+
+            updateZoneOptions(result.zones || []);
+            resetReportForFilterChange();
+        } catch (error) {
+            console.error("Inspection Time Report Filters:", error);
+            setStatus(error.message || "เกิดข้อผิดพลาดในการโหลดตัวกรอง", true);
+        } finally {
+            if (button) button.disabled = false;
+        }
     }
 
     async function load() {
@@ -223,7 +268,6 @@ const InspectionTimeReport = (function () {
             }
 
             state.data = result;
-            updateZoneOptions(result.zones || []);
             render(result);
 
             setStatus(
@@ -426,12 +470,14 @@ const InspectionTimeReport = (function () {
             if (month) month.value = String(state.month);
             if (year) year.value = String(state.year);
         }
-        load();
+        resetReportForFilterChange();
+        loadFilters();
     }
 
     return {
         initialize: initialize,
-        load: load
+        load: load,
+        loadFilters: loadFilters
     };
 
 })();

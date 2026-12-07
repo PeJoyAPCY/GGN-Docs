@@ -660,7 +660,8 @@ async function searchFMOP11Records() {
         const data =
             await apiGetInspections({
 
-                inspectionDate:
+                // วันที่ FM-OP-11 เป็นวันทำงาน 08:00 ถึง 07:59 ของวันถัดไป
+                inspectionWorkDate:
                     dateInput.value,
 
                 inspectorName:
