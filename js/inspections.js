@@ -5,8 +5,13 @@
  * ======================================================
  *
  * File: inspections.js
- * Version: v2.6.3
+ * Version: v2.6.4
  * Updated: 2026-12-08
+ *
+ * v2.6.4
+ * - แสดง Zone ของ User ตั้งแต่เปิดฟอร์ม สำหรับ User ที่มี Zone ประจำ
+ * - Admin ที่มี Zone = All ยังคงแสดง Zone ตามจุดตรวจที่เลือก
+ * - คงการใช้ Zone จาก LocationMaster เป็นข้อมูลหลักเมื่อเลือกจุดตรวจ
  *
  * v2.6.3
  * - แสดง Zone ตามจุดตรวจที่เลือกจาก LocationMaster ไม่ยึด Zone เดิมของ User
@@ -1210,14 +1215,31 @@ function renderInspectionZones() {
         getSelectedInspectionLocation();
 
 
+    const user =
+        getCurrentUser() || {};
+
+
+    const userZone =
+        String(user.zone || "").trim();
+
+
+    // Zone ของจุดที่เลือกมีความสำคัญสูงสุด
+    // User ทั่วไปเห็นเฉพาะจุดตรวจใน Zone ของตนเองอยู่แล้ว
+    // จึงแสดง Zone ประจำของ User ได้ทันทีตั้งแต่เปิดฟอร์ม
+    // Admin ที่มี Zone = All ต้องเลือกจุดตรวจเพื่อระบุ Zone จริง
     let zone =
         selectedLocation
             ? String(selectedLocation.zone || "").trim()
-            : "";
+            : (
+                userZone &&
+                userZone.toLowerCase() !== "all"
+                    ? userZone
+                    : ""
+            );
 
 
     // Legacy Edit อาจไม่มี pointId/LocationMaster
-    // จึงคง Zone เดิมไว้เป็น fallback เฉพาะกรณีนี้
+    // จึงคง Zone เดิมไว้เป็น fallback เฉพาะกรณีที่ยังไม่มี Zone
     if (
         !zone &&
         inspectionMode === "edit" &&
