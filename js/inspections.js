@@ -5,8 +5,14 @@
  * ======================================================
  *
  * File: inspections.js
- * Version: v2.6.2
- * Updated: 2026-10-23
+ * Version: v2.6.3
+ * Updated: 2026-12-08
+ *
+ * v2.6.3
+ * - แสดง Zone ตามจุดตรวจที่เลือกจาก LocationMaster ไม่ยึด Zone เดิมของ User
+ * - อัปเดต Zone อัตโนมัติเมื่อเปลี่ยนจุดตรวจ
+ * - ให้ Zone ของจุดตรวจที่เลือกมีความสำคัญก่อน Zone เดิมขณะบันทึก Edit
+ * - คงโครงสร้างข้อมูลเดิมและรองรับ Legacy Inspection
  *
  * v2.6.2
  * - เพิ่ม Save Lock ตั้งแต่เริ่ม saveInspection ก่อนขั้นตอน async/แปลงรูป
@@ -140,6 +146,30 @@ function setupInspections() {
         );
 
         resetButton.dataset.inspectionResetBound = "true";
+
+    }
+
+
+    // ----------------------------------------
+    // UPDATE ZONE WHEN LOCATION CHANGES
+    // ----------------------------------------
+
+    const locationSelect =
+        document.getElementById(
+            "inspection-location"
+        );
+
+    if (
+        locationSelect &&
+        locationSelect.dataset.inspectionZoneBound !== "true"
+    ) {
+
+        locationSelect.addEventListener(
+            "change",
+            renderInspectionZones
+        );
+
+        locationSelect.dataset.inspectionZoneBound = "true";
 
     }
 
@@ -795,50 +825,10 @@ function renderInspectionUser() {
 
     // ----------------------------------------
     // ZONE
+    // Zone แสดงตาม Location ที่เลือกจาก LocationMaster
     // ----------------------------------------
 
-    const zoneInput =
-        document.getElementById(
-            "inspection-zone"
-        );
-
-
-    if (zoneInput) {
-
-        zoneInput.innerHTML =
-            "";
-
-
-        const option =
-            document.createElement(
-                "option"
-            );
-
-
-        option.value =
-            user.zone ||
-            "";
-
-
-        option.textContent =
-            user.zone ||
-            "-";
-
-
-        zoneInput.appendChild(
-            option
-        );
-
-
-        zoneInput.value =
-            user.zone ||
-            "";
-
-
-        zoneInput.disabled =
-            true;
-
-    }
+    renderInspectionZones();
 
 
     // ----------------------------------------
@@ -1216,36 +1206,33 @@ function renderInspectionZones() {
     }
 
 
-    const user =
-        getCurrentUser();
+    const selectedLocation =
+        getSelectedInspectionLocation();
 
 
-    select.innerHTML =
-        "";
+    let zone =
+        selectedLocation
+            ? String(selectedLocation.zone || "").trim()
+            : "";
 
 
-    if (!user) {
+    // Legacy Edit อาจไม่มี pointId/LocationMaster
+    // จึงคง Zone เดิมไว้เป็น fallback เฉพาะกรณีนี้
+    if (
+        !zone &&
+        inspectionMode === "edit" &&
+        editingInspectionData
+    ) {
 
-        return;
-
-    }
-
-
-    const zone =
-        user.zone ||
-        "";
-
-
-    if (!zone) {
-
-        console.warn(
-            "User ไม่มี Zone"
-        );
-
-
-        return;
+        zone =
+            String(
+                editingInspectionData.zone || ""
+            ).trim();
 
     }
+
+
+    select.innerHTML = "";
 
 
     const option =
@@ -1259,7 +1246,8 @@ function renderInspectionZones() {
 
 
     option.textContent =
-        zone;
+        zone ||
+        "-- เลือกจุดตรวจเพื่อแสดงเขต --";
 
 
     select.appendChild(
@@ -1276,8 +1264,13 @@ function renderInspectionZones() {
 
 
     console.log(
-        "กำหนด Zone Scope จาก User:",
-        zone
+        "กำหนด Zone จาก LocationMaster:",
+        {
+            zone: zone,
+            pointId: selectedLocation
+                ? selectedLocation.pointId
+                : ""
+        }
     );
 
 }
@@ -1405,6 +1398,10 @@ function renderInspectionLocations() {
         "Render LocationMaster สำเร็จ:",
         inspectionMasterLocations
     );
+
+
+    // อัปเดต Zone หลังสร้างรายการจุดตรวจเสร็จ
+    renderInspectionZones();
 
 }
 
@@ -2723,26 +2720,21 @@ async function saveInspection() {
         let zone = "";
 
 
-        if (
+        if (selectedLocation && selectedLocation.zone) {
+
+            // Zone ของจุดตรวจที่เลือกจาก LocationMaster เป็นข้อมูลหลัก
+            zone =
+                selectedLocation.zone;
+
+        } else if (
             inspectionMode === "edit" &&
             editingInspectionData
         ) {
 
+            // รองรับ Legacy Edit ที่ไม่มีข้อมูล LocationMaster
             zone =
                 editingInspectionData.zone ||
-                (
-                    selectedLocation
-                        ? selectedLocation.zone
-                        : ""
-                ) ||
                 "";
-
-        } else {
-
-            zone =
-                selectedLocation
-                    ? selectedLocation.zone
-                    : "";
 
         }
 
