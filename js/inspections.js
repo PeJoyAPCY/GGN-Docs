@@ -19,6 +19,13 @@
  * - ให้ Zone ของจุดตรวจที่เลือกมีความสำคัญก่อน Zone เดิมขณะบันทึก Edit
  * - คงโครงสร้างข้อมูลเดิมและรองรับ Legacy Inspection
  *
+ * v2.6.5
+ * - แก้ Zone ค้างเป็นค่าเดิมจาก Session User หลังเปลี่ยน Zone ใน Users
+ * - อ่าน Zone จาก LocationMaster ที่ API กรองมาให้ผู้ใช้แทน user.zone ที่อาจเป็น Cache เก่า
+ * - หากมี LocationMaster เพียง Zone เดียว ให้แสดง Zone นั้นทันที
+ * - เมื่อเปลี่ยนจุดตรวจ ให้อัปเดต Zone จากจุดตรวจที่เลือกทันที
+ * - คง Zone เดิมเฉพาะ Legacy Edit ที่ไม่มีข้อมูล LocationMaster
+ *
  * v2.6.2
  * - เพิ่ม Save Lock ตั้งแต่เริ่ม saveInspection ก่อนขั้นตอน async/แปลงรูป
  * - ปิดปุ่มบันทึกทันที ป้องกันคำขอบันทึกซ้อนจากการคลิกซ้ำ
@@ -1205,7 +1212,6 @@ function renderInspectionZones() {
             "ไม่พบ #inspection-zone"
         );
 
-
         return;
 
     }
@@ -1215,41 +1221,59 @@ function renderInspectionZones() {
         getSelectedInspectionLocation();
 
 
-    const user =
-        getCurrentUser() || {};
+    // ----------------------------------------
+    // ZONE SOURCE OF TRUTH
+    // ----------------------------------------
+    // ห้ามใช้ user.zone เป็นค่าหลัก เพราะ Session User
+    // อาจยังเก็บ Zone เก่าหลังมีการแก้ไข Users sheet
+    // API ได้กรอง LocationMaster ตาม Zone ล่าสุดแล้ว
+    // ----------------------------------------
+
+    const availableZones =
+        Array.from(
+            new Set(
+                (Array.isArray(inspectionMasterLocations)
+                    ? inspectionMasterLocations
+                    : []
+                )
+                    .map(function (location) {
+                        return String(
+                            location && location.zone || ""
+                        ).trim();
+                    })
+                    .filter(Boolean)
+            )
+        );
 
 
-    const userZone =
-        String(user.zone || "").trim();
-
-
-    // Zone ของจุดที่เลือกมีความสำคัญสูงสุด
-    // User ทั่วไปเห็นเฉพาะจุดตรวจใน Zone ของตนเองอยู่แล้ว
-    // จึงแสดง Zone ประจำของ User ได้ทันทีตั้งแต่เปิดฟอร์ม
-    // Admin ที่มี Zone = All ต้องเลือกจุดตรวจเพื่อระบุ Zone จริง
     let zone =
         selectedLocation
             ? String(selectedLocation.zone || "").trim()
-            : (
-                userZone &&
-                userZone.toLowerCase() !== "all"
-                    ? userZone
-                    : ""
-            );
+            : "";
 
 
-    // Legacy Edit อาจไม่มี pointId/LocationMaster
-    // จึงคง Zone เดิมไว้เป็น fallback เฉพาะกรณีที่ยังไม่มี Zone
+    // User ทั่วไปมี LocationMaster ที่ถูกกรองเหลือ Zone เดียว
+    // จึงแสดง Zone ล่าสุดได้ทันทีตั้งแต่เปิดฟอร์ม
+    // Admin ที่เห็นหลาย Zone ต้องเลือกจุดตรวจก่อน
+    if (!zone && availableZones.length === 1) {
+
+        zone = availableZones[0];
+
+    }
+
+
+    // Legacy Edit ที่ไม่มี pointId/LocationMaster
+    // ใช้ Zone ที่บันทึกไว้กับรายการเดิมเป็น fallback เท่านั้น
     if (
         !zone &&
         inspectionMode === "edit" &&
-        editingInspectionData
+        editingInspectionData &&
+        availableZones.length === 0
     ) {
 
-        zone =
-            String(
-                editingInspectionData.zone || ""
-            ).trim();
+        zone = String(
+            editingInspectionData.zone || ""
+        ).trim();
 
     }
 
@@ -1258,37 +1282,28 @@ function renderInspectionZones() {
 
 
     const option =
-        document.createElement(
-            "option"
-        );
+        document.createElement("option");
 
 
-    option.value =
-        zone;
-
+    option.value = zone;
 
     option.textContent =
         zone ||
         "-- เลือกจุดตรวจเพื่อแสดงเขต --";
 
 
-    select.appendChild(
-        option
-    );
+    select.appendChild(option);
 
+    select.value = zone;
 
-    select.value =
-        zone;
-
-
-    select.disabled =
-        true;
+    select.disabled = true;
 
 
     console.log(
-        "กำหนด Zone จาก LocationMaster:",
+        "กำหนด Zone จาก LocationMaster ล่าสุด:",
         {
             zone: zone,
+            availableZones: availableZones,
             pointId: selectedLocation
                 ? selectedLocation.pointId
                 : ""
